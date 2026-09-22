@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.2
+
+- update tree-sitter grammar
+- update dependencies
+
 ## v0.2.1
 
 - allow setting commentStyle option
