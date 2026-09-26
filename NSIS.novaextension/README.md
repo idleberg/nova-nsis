@@ -11,7 +11,7 @@
 - Bracket and quote auto-pairing
 - Build task assistant
 
-With the [nsis-lsp](https://github.com/idleberg/nsis-lsp) language server installed, you also get:
+The bundled [nsis-lsp](https://github.com/idleberg/nsis-lsp) language server adds:
 
 - Completions for instructions, preprocessor directives and variables
 - Documentation on hover
@@ -25,11 +25,11 @@ With the [nsis-lsp](https://github.com/idleberg/nsis-lsp) language server instal
 
 Nova 14 or later.
 
-The [nsis-lsp](https://github.com/idleberg/nsis-lsp) language server is required for diagnostics and formatting — there are no built-in fallbacks. Install it with `npm i -g @nsis/lsp` or `cargo install nsis-lsp`; the extension picks it up from your `PATH`, or you can point at it explicitly in the extension settings.
+The [nsis-lsp](https://github.com/idleberg/nsis-lsp) language server ships with the extension. To use a different build, set its path in the extension settings.
 
 ## Installation
 
-Install from the [Nova Extension Library](https://extensions.panic.com/), or clone this repository and double-click `NSIS.novaextension`.
+Install from the [Nova Extension Library](https://extensions.panic.com/), or clone this repository, run `pnpm install && pnpm run build` and double-click `NSIS.novaextension`.
 
 ## License
 

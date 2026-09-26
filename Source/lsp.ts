@@ -1,8 +1,3 @@
-const SERVER_COMMAND = 'nsis-lsp';
-const SERVER_HOMEPAGE = 'https://github.com/idleberg/nsis-lsp';
-const NOTIFIED_KEY = 'nsis.languageServer.notified';
-const RESOLVE_TIMEOUT = 5000;
-
 type PreprocessMode = 'none' | 'ppo' | 'safeppo';
 
 interface InitializationOptions {
@@ -26,85 +21,13 @@ export function isLanguageServerEnabled(): boolean {
 	return nova.config.get('nsis.languageServer.enabled') !== false;
 }
 
-// Nova's extension host does not inherit the user's PATH, so a bare command
-// name never resolves — ask a login shell where the binary lives instead.
-function which(command: string): Promise<string | null> {
-	return new Promise((resolve) => {
-		const shell = nova.environment.SHELL ?? '/bin/sh';
-		let stdout = '';
-		let settled = false;
-
-		const finish = (result: string | null) => {
-			if (settled) return;
-
-			settled = true;
-			resolve(result);
-		};
-
-		try {
-			const process = new Process(shell, {
-				args: ['-l', '-c', `command -v ${command}`],
-			});
-
-			process.onStdout((line) => {
-				stdout += line;
-			});
-
-			process.onDidExit(() => {
-				// Login shells may print unrelated output, so take the last path.
-				const path = stdout
-					.split('\n')
-					.map((line) => line.trim())
-					.filter((line) => line.startsWith('/'))
-					.pop();
-
-				finish(path ?? null);
-			});
-
-			process.start();
-			setTimeout(() => finish(null), RESOLVE_TIMEOUT);
-		} catch (err) {
-			console.error(`[NSIS] Could not look up ${command}:`, err);
-			finish(null);
-		}
-	});
-}
-
-async function notifyMissingServer(): Promise<void> {
-	if (nova.config.get(NOTIFIED_KEY) === true) return;
-
-	nova.config.set(NOTIFIED_KEY, true);
-
-	const request = new NotificationRequest('nsis-language-server-missing');
-
-	request.title = nova.localize('NSIS language server not found');
-	request.body = nova.localize(
-		`Install ${SERVER_COMMAND} for completions, documentation, definitions, diagnostics and formatting. Until then, only syntax highlighting and the build task are available.`,
-	);
-	request.actions = [nova.localize('Learn More'), nova.localize('Dismiss')];
-
-	try {
-		const response = await nova.notifications.add(request);
-
-		if (response.actionIdx === 0) nova.openURL(SERVER_HOMEPAGE);
-	} catch (err) {
-		console.error('[NSIS] Could not show notification:', err);
-	}
-}
-
-async function resolveServerPath(): Promise<string | null> {
+// The binary ships inside the extension (see fetch-server.sh); the setting
+// overrides it, e.g. to test a local build. It isn't checked here: nova.fs
+// needs a filesystem entitlement, so a broken path surfaces via onDidStop.
+function resolveServerPath(): string {
 	const configured = (nova.config.get('nsis.languageServer.path') as string | null)?.trim();
 
-	if (configured?.length) return configured;
-
-	const resolved = await which(SERVER_COMMAND);
-
-	if (!resolved) {
-		console.info(`[NSIS] ${SERVER_COMMAND} not found in PATH, diagnostics and formatting are unavailable`);
-		await notifyMissingServer();
-	}
-
-	return resolved;
+	return configured?.length ? configured : nova.path.join(nova.extension.path, 'Server', 'nsis-lsp');
 }
 
 function getPreprocessMode(): PreprocessMode {
@@ -158,6 +81,7 @@ export class NsisLanguageServer {
 	private languageClient: LanguageClient | null = null;
 	private stopListener: Disposable | null = null;
 	private isActive = false;
+	private generation = 0;
 
 	// While this is false the extension provides no diagnostics and no
 	// formatting — both come from the server, there are no built-in fallbacks.
@@ -169,13 +93,17 @@ export class NsisLanguageServer {
 		return this.isActive ? this.languageClient : null;
 	}
 
+	// Nova refuses a second client with the same identifier while the old one is
+	// still shutting down, so wait for it; the generation drops starts that were
+	// superseded meanwhile (several settings changing at once, or deactivation).
 	async start(): Promise<boolean> {
-		this.stop();
+		const stopped = this.stop();
+		const generation = ++this.generation;
+		await stopped;
 
-		if (!isLanguageServerEnabled()) return false;
+		if (generation !== this.generation || !isLanguageServerEnabled()) return false;
 
-		const path = await resolveServerPath();
-		if (!path) return false;
+		const path = resolveServerPath();
 
 		// nsis-lsp only reads its settings from the initialize request, so any
 		// config change has to go through a restart.
@@ -202,22 +130,45 @@ export class NsisLanguageServer {
 		});
 
 		this.languageClient = client;
-		this.isActive = true;
 
-		try {
-			client.start();
-		} catch (err) {
-			console.error('[NSIS] Could not start language server:', err);
-			this.stop();
-
-			return false;
-		}
+		if (!(await this.launch(client, generation))) return false;
 
 		// onDidStop may already have fired if the server died on launch.
 		return this.isActive;
 	}
 
-	stop(): void {
+	// After an extension reload the previous context's client may still be
+	// shutting down — Nova doesn't await deactivate() — and it's out of reach
+	// here, so all we can do is retry until it's gone.
+	private async launch(client: LanguageClient, generation: number): Promise<boolean> {
+		for (let attempt = 1; ; attempt++) {
+			this.isActive = true;
+
+			try {
+				client.start();
+
+				return true;
+			} catch (err) {
+				this.isActive = false;
+
+				if (attempt < 10 && String(err).includes('already running')) {
+					await new Promise<void>((resolve) => {
+						setTimeout(resolve, 300);
+					});
+					if (generation !== this.generation) return false;
+					continue;
+				}
+
+				console.error('[NSIS] Could not start language server:', err);
+				await this.stop();
+
+				return false;
+			}
+		}
+	}
+
+	stop(): Promise<void> {
+		this.generation++;
 		this.isActive = false;
 
 		if (this.stopListener) {
@@ -225,9 +176,22 @@ export class NsisLanguageServer {
 			this.stopListener = null;
 		}
 
-		if (this.languageClient) {
-			this.languageClient.stop();
-			this.languageClient = null;
+		const client = this.languageClient;
+		this.languageClient = null;
+		if (!client) return Promise.resolve();
+
+		if (!client.running) {
+			client.stop();
+
+			return Promise.resolve();
 		}
+
+		return new Promise((resolve) => {
+			const listener = client.onDidStop(() => {
+				listener.dispose();
+				resolve();
+			});
+			client.stop();
+		});
 	}
 }

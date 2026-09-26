@@ -1,4 +1,5 @@
 .nova
 node_modules/
+NSIS.novaextension/Server/
 
 *.nsi

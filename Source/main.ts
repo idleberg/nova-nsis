@@ -22,7 +22,7 @@ function registerFormatter(): void {
 	}
 }
 
-export async function activate(): Promise<void> {
+export function activate(): void {
 	registerFormatter();
 
 	taskAssistant = nova.assistants.registerTaskAssistant(new NsisBuildAssistant(), {
@@ -51,7 +51,7 @@ export async function activate(): Promise<void> {
 		if (activated) registerFormatter();
 	});
 
-	await languageServer.start();
+	languageServer.start();
 	activated = true;
 }
 

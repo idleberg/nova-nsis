@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0
+
+- bundle `nsis-lsp` v0.5.9, no separate install needed
+- remove `PATH` lookup for `nsis-lsp`, use the path setting to override the bundled binary
+
 ## v0.2.2
 
 - update tree-sitter grammar

@@ -1,10 +1,5 @@
 declare const nova: {
 	config: Configuration;
-	notifications: {
-		add(request: NotificationRequest): Promise<NotificationResponse>;
-	};
-	localize(key: string): string;
-	openURL(url: string): void;
 	assistants: {
 		registerIssueAssistant(
 			selector: string,
@@ -21,14 +16,15 @@ declare const nova: {
 		config: Configuration;
 		onDidAddTextEditor(callback: (editor: TextEditor) => void): Disposable;
 	};
-	environment: {
-		SHELL: string;
-	};
 	extension: {
 		path: string;
 	};
 	path: {
 		join(...components: string[]): string;
+	};
+	fs: {
+		X_OK: number;
+		access(path: string, modes: number): boolean;
 	};
 	inDevMode(): boolean;
 };
@@ -98,30 +94,14 @@ interface Configuration {
 	onDidChange(key: string, callback: (newValue: unknown, oldValue: unknown) => void): Disposable;
 }
 
-declare class NotificationRequest {
-	constructor(identifier?: string);
-	identifier: string;
-	title: string;
-	body: string;
-	actions: string[];
-	type?: 'input' | 'secure-input';
-}
-
-interface NotificationResponse {
-	identifier: string;
-	actionIdx: number | null;
-	textInputValue?: string;
-}
-
-declare function setTimeout(callback: () => void, delay: number): number;
-declare function clearTimeout(id: number): void;
-
 declare const console: {
 	log(...args: unknown[]): void;
 	error(...args: unknown[]): void;
 	warn(...args: unknown[]): void;
 	info(...args: unknown[]): void;
 };
+
+declare function setTimeout(callback: () => void, delay?: number): number;
 
 declare class Range {
 	constructor(start: number, end: number);

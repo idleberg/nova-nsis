@@ -15,11 +15,11 @@ npm install
 npm run build
 ```
 
-`npm run build` runs both targets concurrently (`npm:build:*`): `build:source` (tsdown → `Scripts/main.cjs`) and `build:treesitter` (`build.sh` → the dylib, ad-hoc codesigned in `postbuild:treesitter`).
+`npm run build` runs all targets concurrently (`npm:build:*`): `build:source` (tsdown → `Scripts/main.cjs`), `build:treesitter` (`build.sh` → the dylib, ad-hoc codesigned in `postbuild:treesitter`) and `build:server` (`fetch-server.sh` → `Server/nsis-lsp`).
 
 The grammar source (`parser.c`) comes from the `tree-sitter-nsis` npm package. Override with `TREE_SITTER_NSIS=/path/to/tree-sitter-nsis ./build.sh`.
 
-The `nsis-lsp` language server is deliberately **not** bundled — users install it themselves — but diagnostics and formatting come from it exclusively, so install it locally (`npm i -g @nsis/lsp`) to exercise either feature.
+The `nsis-lsp` language server is bundled as `NSIS.novaextension/Server/nsis-lsp` (gitignored). `fetch-server.sh` `npm pack`s `@nsis/lsp-darwin-arm64` and `-x64` at the `nsisLspVersion` pinned in `package.json`, merges them with `lipo` and ad-hoc codesigns the result. To update the server, bump `nsisLspVersion` and rebuild.
 
 There are no tests or linter.
 
@@ -40,7 +40,7 @@ The dylib in `Syntaxes/` is a universal (arm64 + x86_64) shared library compiled
 
 ### Language server notes
 
-- `nsis-lsp` is resolved from `nsis.languageServer.path`, else looked up with `command -v` in a login shell — Nova's extension host does not inherit the user's `PATH`, so a bare command name in `ServerOptions.path` never resolves. If it isn't found, the user is notified once (flagged by the undeclared `nsis.languageServer.notified` config key) and diagnostics and formatting stay off.
+- `nsis-lsp` is resolved from `nsis.languageServer.path`, else the bundled `Server/nsis-lsp`. There's no `PATH` lookup: Nova's extension host doesn't inherit the user's `PATH`, and the setting covers custom binaries. If the resolved path isn't executable, an error is logged and diagnostics and formatting stay off.
 - `nsis-lsp` advertises `completion` (triggers `!` and `$`), `hover`, `signatureHelp`, `definition`, `codeAction`, `documentFormatting`, `documentSymbol`, `references` and `rename`, plus push diagnostics. Nova only consumes a subset — `documentSymbol` (Nova uses `symbols.scm`), `references` and `rename` are not wired into the editor and would need manual `sendRequest` calls behind commands.
 - Settings only reach the server through `initializationOptions` (snake_case: `diagnostics.preprocess_mode`, `diagnostics.enabled_on_save`, `makensis.path`, `formatter.*`) — it has no `workspace/didChangeConfiguration` handler, so config changes restart the client. Unknown keys are ignored silently, so a typo fails quietly.
 - Nova has no built-in format-on-save, so `format.ts` drives it from `onWillSave` (the callback may return a Promise; the runtime allows at least 5 seconds). It applies the returned edits itself, converting LSP line/character positions to Nova character offsets; the server answers with a single edit spanning the whole document. If the client isn't running, saving is a no-op. Formatter settings travel on two channels: indentation per request (`tabSize`/`insertSpaces`, from the editor's tab settings), and `end_of_line`, `print_width`, `trim_empty_lines`, `single_quote` in `initializationOptions` from `nsis.format.*` — hence the restart on change.

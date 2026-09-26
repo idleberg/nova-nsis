@@ -2,9 +2,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"build:server": "./fetch-server.sh",
 		"build:source": "tsdown",
 		"build:treesitter": "./build.sh",
-		"build": "concurrently --prefix-colors cyan,magenta npm:build:*",
+		"build": "concurrently --prefix-colors cyan,magenta,yellow npm:build:*",
 		"dev": "tsdown --watch",
 		"format": "oxfmt",
 		"lint": "oxlint --no-error-on-unmatched-pattern",
@@ -17,5 +18,6 @@
 		"tree-sitter-nsis": "^0.4.0",
 		"tsdown": "^0.22.14",
 		"typescript": "^7.0.2"
-	}
+	},
+	"nsisLspVersion": "0.5.9"
 }
