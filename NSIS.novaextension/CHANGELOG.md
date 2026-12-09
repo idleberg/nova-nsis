@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.1
+
+- update `nsis-lsp` to v0.5.11
+
 ## v0.3.0
 
 - bundle `nsis-lsp` v0.5.9, no separate install needed

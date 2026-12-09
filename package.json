@@ -19,5 +19,5 @@
 		"tsdown": "^0.22.14",
 		"typescript": "^7.0.2"
 	},
-	"nsisLspVersion": "0.5.9"
+	"nsisLspVersion": "0.5.11"
 }
